@@ -12,16 +12,17 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.concurrent.thread
 import kotlin.math.*
 
-class Stick(context: Context, private val onMove: (Int, Int) -> Unit) : View(context) {
+class Stick(context: Context, image: Int, private val onMove: (Int, Int) -> Unit) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var x0 = 0f
     private var y0 = 0f
+    private val base = context.getDrawable(image)!!.apply { alpha = 150 }
 
     override fun onDraw(canvas: Canvas) {
         val c = width / 2f
         val r = width * 0.32f
-        paint.color = 0x33FFFFFF
-        canvas.drawCircle(c, c, c * 0.95f, paint)
+        base.setBounds(0, 0, width, height)
+        base.draw(canvas)
         paint.color = 0xCC26C6A0.toInt()
         canvas.drawCircle(c + x0 * r, c - y0 * r, width * 0.17f, paint)
     }
@@ -46,7 +47,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var battery: TextView
     private lateinit var info: TextView
-    private lateinit var takeoff: Button
+    private lateinit var takeoff: ImageButton
     private var callback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var socket: DatagramSocket? = null
     @Volatile private var connected = false
@@ -57,6 +58,8 @@ class MainActivity : Activity() {
     @Volatile private var yaw = 0
     private val queue = ConcurrentLinkedQueue<String>()
     private var flying = false
+    private var videoMode = false
+    private var recording = false
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -72,6 +75,16 @@ class MainActivity : Activity() {
         setOnClickListener { action() }
     }
 
+    private fun icon(image: Int, name: String, action: () -> Unit) = ImageButton(this).apply {
+        setImageResource(image)
+        contentDescription = name
+        background = null
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        layoutParams = LinearLayout.LayoutParams(dp(60), dp(60))
+        setOnClickListener { action() }
+    }
+
     private fun row(vararg views: View) = LinearLayout(this).apply {
         gravity = Gravity.CENTER
         views.forEach { addView(it) }
@@ -83,7 +96,7 @@ class MainActivity : Activity() {
         status = label("Modo demonstração")
         battery = label("Bateria: --")
         info = label("Câmera (sem sinal)")
-        takeoff = button("Decolar") { if (flying) fly("land", false) else hint("Segure para decolar") }
+        takeoff = icon(R.drawable.ic_takeoff, "Decolar") { if (flying) fly("land", false) else hint("Segure para decolar") }
         takeoff.setOnLongClickListener { if (!flying) fly("takeoff", true); true }
         val emergency = button("Emergência") { hint("Segure para desligar os motores") }
         emergency.setTextColor(Color.RED)
@@ -95,14 +108,29 @@ class MainActivity : Activity() {
             params.setMargins(dp(32), dp(12), dp(32), dp(12))
             root.addView(view, params)
         }
-        place(row(button("Conectar") { connect() }, status), Gravity.TOP or Gravity.START)
-        place(row(battery, emergency), Gravity.TOP or Gravity.END)
+        lateinit var shutter: ImageButton
+        lateinit var mode: ImageButton
+        shutter = icon(R.drawable.ic_takephoto, "Capturar") {
+            if (videoMode) {
+                recording = !recording
+                hint(if (recording) "Gravando (simulação)" else "Gravação parada")
+            } else hint("Foto (simulação)")
+        }
+        mode = icon(R.drawable.ic_foto, "Modo foto ou vídeo") {
+            videoMode = !videoMode
+            recording = false
+            mode.setImageResource(if (videoMode) R.drawable.ic_video else R.drawable.ic_foto)
+            shutter.setImageResource(if (videoMode) R.drawable.ic_recordvideo else R.drawable.ic_takephoto)
+            hint(if (videoMode) "Modo vídeo" else "Modo foto")
+        }
+        place(row(icon(R.drawable.ic_settings, "Ajustes") { hint("Ajustes: em breve") },
+            button("Conectar") { connect() }, status), Gravity.TOP or Gravity.START)
+        place(row(button("Flip") { chooseFlip() }, emergency, battery), Gravity.TOP or Gravity.END)
         place(info, Gravity.CENTER)
-        place(Stick(this) { x, y -> yaw = x; lift = y; showSticks() }, Gravity.BOTTOM or Gravity.START, dp(160), dp(160))
-        place(Stick(this) { x, y -> roll = x; pitch = y; showSticks() }, Gravity.BOTTOM or Gravity.END, dp(160), dp(160))
-        place(row(takeoff, button("Foto") { hint("Foto: disponível após o vídeo") },
-            button("Vídeo") { hint("Gravação: disponível após o vídeo") },
-            button("Flip") { chooseFlip() }), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        place(Stick(this, R.drawable.ic_left_joystick) { x, y -> yaw = x; lift = y; showSticks() }, Gravity.BOTTOM or Gravity.START, dp(160), dp(160))
+        place(Stick(this, R.drawable.ic_right_joystick) { x, y -> roll = x; pitch = y; showSticks() }, Gravity.BOTTOM or Gravity.END, dp(160), dp(160))
+        place(row(takeoff, mode, shutter, icon(R.drawable.ic_gallery, "Galeria") { hint("Galeria: em breve") }),
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         setContentView(root)
     }
 
@@ -119,7 +147,8 @@ class MainActivity : Activity() {
 
     private fun fly(command: String, nowFlying: Boolean) {
         flying = nowFlying
-        takeoff.text = if (flying) "Pousar" else "Decolar"
+        takeoff.setImageResource(if (flying) R.drawable.ic_landing else R.drawable.ic_takeoff)
+        takeoff.contentDescription = if (flying) "Pousar" else "Decolar"
         if (connected) queue.add(command)
         hint(if (connected) "Enviado: $command" else "Demonstração: $command")
     }
@@ -214,6 +243,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        recording = false
         disconnect()
         status.text = "Modo demonstração"
         battery.text = "Bateria: --"
