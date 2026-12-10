@@ -58,6 +58,7 @@ class MainActivity : Activity() {
     @Volatile private var yaw = 0
     private val queue = ConcurrentLinkedQueue<String>()
     private var flying = false
+    @Volatile private var speedLevel = 0
     private var videoMode = false
     private var recording = false
     private var telemetry: DatagramSocket? = null
@@ -127,17 +128,24 @@ class MainActivity : Activity() {
             hint(if (videoMode) "Modo vídeo" else "Modo foto")
         }
         fun column(vararg views: View) = row(*views).apply { orientation = LinearLayout.VERTICAL }
-        place(column(button("Conectar") { connect() },
-            icon(R.drawable.ic_settings, "Ajustes") { hint("Ajustes: em breve") },
-            button("Modos") { chooseMode() }), Gravity.TOP or Gravity.START)
-        place(row(status, battery, flightData).apply { setBackgroundColor(0x66000000) },
-            Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        lateinit var speed: Button
+        speed = button("Vel: lenta") {
+            speedLevel = (speedLevel + 1) % 3
+            val name = arrayOf("lenta", "média", "alta")[speedLevel]
+            speed.text = "Vel: $name"
+            hint("Velocidade $name")
+        }
+        place(row(icon(R.drawable.ic_settings, "Ajustes") { hint("Ajustes: em breve") },
+            button("Modos") { chooseMode() }, speed), Gravity.TOP or Gravity.START)
+        val bar = row(status, battery, flightData).apply { setBackgroundColor(0x66000000) }
+        place(bar, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        (bar.layoutParams as FrameLayout.LayoutParams).topMargin = dp(76)
         place(column(mode, shutter, icon(R.drawable.ic_gallery, "Galeria") { hint("Galeria: em breve") }),
             Gravity.TOP or Gravity.END)
         place(info, Gravity.CENTER)
         place(Stick(this, R.drawable.ic_left_joystick) { x, y -> yaw = x; lift = y; showSticks() }, Gravity.BOTTOM or Gravity.START, dp(160), dp(160))
         place(Stick(this, R.drawable.ic_right_joystick) { x, y -> roll = x; pitch = y; showSticks() }, Gravity.BOTTOM or Gravity.END, dp(160), dp(160))
-        place(row(takeoff, emergency), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        place(row(button("Conectar") { connect() }, takeoff, emergency), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         setContentView(root)
     }
 
@@ -261,7 +269,8 @@ class MainActivity : Activity() {
                         if (tick % 10 == 0) send(s, "command")
                     } else {
                         queue.poll()?.let { send(s, it) }
-                        send(s, "rc $roll $pitch $lift $yaw")
+                        val limit = intArrayOf(30, 60, 100)[speedLevel]
+                        send(s, "rc ${roll * limit / 100} ${pitch * limit / 100} ${lift * limit / 100} ${yaw * limit / 100}")
                         if (tick % 50 == 0) send(s, "battery?")
                     }
                 } catch (e: Exception) {
