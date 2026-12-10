@@ -47,6 +47,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var battery: TextView
     private lateinit var info: TextView
+    private lateinit var stickData: TextView
     private lateinit var takeoff: ImageButton
     private var callback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var socket: DatagramSocket? = null
@@ -135,17 +136,22 @@ class MainActivity : Activity() {
             speed.text = "Vel: $name"
             hint("Velocidade $name")
         }
-        place(row(icon(R.drawable.ic_settings, "Ajustes") { hint("Ajustes: em breve") },
+        place(column(icon(R.drawable.ic_settings, "Ajustes") { hint("Ajustes: em breve") },
             button("Modos") { chooseMode() }, speed), Gravity.TOP or Gravity.START)
         val bar = row(status, battery, flightData).apply { setBackgroundColor(0x66000000) }
         place(bar, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-        (bar.layoutParams as FrameLayout.LayoutParams).topMargin = dp(76)
         place(column(mode, shutter, icon(R.drawable.ic_gallery, "Galeria") { hint("Galeria: em breve") }),
             Gravity.TOP or Gravity.END)
         place(info, Gravity.CENTER)
         place(Stick(this, R.drawable.ic_left_joystick) { x, y -> yaw = x; lift = y; showSticks() }, Gravity.BOTTOM or Gravity.START, dp(160), dp(160))
         place(Stick(this, R.drawable.ic_right_joystick) { x, y -> roll = x; pitch = y; showSticks() }, Gravity.BOTTOM or Gravity.END, dp(160), dp(160))
-        place(row(button("Conectar") { connect() }, takeoff, emergency), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        stickData = label("Subir 0  Girar 0  |  Frente 0  Lado 0").apply {
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
+        }
+        place(column(row(button("Conectar") { connect() }, takeoff, emergency), stickData),
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         setContentView(root)
     }
 
@@ -158,7 +164,9 @@ class MainActivity : Activity() {
 
     private fun hint(message: String) { info.text = message }
 
-    private fun showSticks() = hint("Subir $lift  Girar $yaw  |  Frente $pitch  Lado $roll")
+    private fun showSticks() {
+        stickData.text = "Subir $lift  Girar $yaw  |  Frente $pitch  Lado $roll"
+    }
 
     private fun fly(command: String, nowFlying: Boolean) {
         flying = nowFlying
